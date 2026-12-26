@@ -1,0 +1,1070 @@
+---
+title: "STAT 385 Final Project"
+output: html_document
+date: "2024-04-28"
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Project Overview
+
+In this project , we are addressing two questions.
+
+**Question 1**: Which classification models are most effective at
+accurately predicting an individual's obesity level?
+
+Specifically, we will examine the predictive accuracy of models such as
+logistic regression, Support Vector Machine(SVM), Naive Bayes, K-Nearest
+Neighborhood(KNN), Classification Tree, Random Forest, Bagging, and
+Boosting decision trees on the Obesity data set, and determine which
+model performs best in predicting obesity levels.
+
+**Question 2**: What are the key eating habits, physical conditions, and
+other variables that significantly correlate with obesity among
+individuals in Mexico, Peru, and Colombia?"
+
+In this project, we will primarily utilize random forest and other
+tree-based methods for variable selection and model development. Through
+this process, we‘ll identify the variables that are most closely
+associated with obesity levels.
+
+## Project Contribution
+
+- Team Member 1: Conducted exploratory data analysis and implemented tree-based classification models.
+
+- Team Member 2: Implemented logistic regression and SVM models and prepared presentation slides.
+
+- My Contributions: Implemented Gaussian Naive Bayes, KDE Naive Bayes, and K-Nearest Neighbors (KNN), and wrote the project overview and summary.
+
+## Data Prepare
+
+set 30% of data as test
+
+```{r}
+data<-read.csv("D:/STAT 385/ObesityDataSet_raw_and_data_sinthetic.csv")
+set.seed(2024)
+library(ggplot2)
+n <- nrow(data)
+test_indices <- sample(1:n, size = 0.3 * n, replace = FALSE)
+```
+
+transfer numeric data to factor
+
+```{r}
+data$Gender<-as.factor(data$Gender)
+data$CALC <- as.factor(data$CALC)
+data$CAEC <- as.factor(data$CAEC)
+data$MTRANS <- as.factor(data$MTRANS)
+data$family_history_with_overweight<-as.factor(data$family_history_with_overweight)
+data$FAVC<-as.factor(data$FAVC)
+data$SMOKE<-as.factor(data$SMOKE)
+data$SCC<-as.factor(data$SCC)
+data$CALC<-as.factor(data$CALC)
+data$CAEC<-as.factor(data$CAEC)
+data$MTRANS<-as.factor(data$MTRANS)
+data$NObeyesdad<-as.factor(data$NObeyesdad)
+name_list<-names(data[!names(data) == "NObeyesdad"])
+name_list
+```
+
+## Preliminary exploratory data analysis
+
+```{r}
+par(mfrow = c(4, 4), mar = c(3, 3, 2, 1))  
+```
+
+if the variable is numeric,we use histogram
+
+if the variable is factor,we use barplot
+
+```{r}
+for (colname in name_list) {
+  if (is.factor(data[[colname]])) {
+    barplot(table(data[[colname]]), 
+            main = paste("Barplot of", colname),
+            col = "skyblue")
+  } else {
+    hist(data[[colname]], 
+         main = paste("Histogram of", colname),
+         col = "lightcoral")
+  }
+}
+```
+
+age is right skew most volunteer has familiy-obesity history and
+frequently eat high caloric food(FAVC) the people who eat vegetable most
+either normal or very frequent(FCVC) most people don't eat food between
+meal(CAEC) most people don't smoke,don't drink alcohol(CALC) more people
+has very low physcial activity(FAF) most people take automobile or
+public_transportation(MTRANS)
+
+our Obesity type number is almost equally distributed
+
+```{r}
+par(mfrow=c(1,1))
+barplot(table(data$NObeyesdad),main="Histogram of NObeyesdad(target variable)",col
+     ="lightcoral")
+```
+
+**relationship between gender and obesity type**
+
+```{r}
+ggplot(data, aes(x = NObeyesdad, fill = Gender)) +  
+  geom_bar(position = "dodge") +  
+  labs(title = "Obesity vs Gender",
+       x = "Obesity",
+       y = "Frequency",
+       fill = "Gender") +  
+  theme_minimal()+
+  theme(axis.text.x = element_text(size = 10, angle = 45, hjust = 1))
+```
+
+Obesity_Type_I is male based illness and Obesity_Type_II is female based
+illness Insufficient_weight frequently more frequent in female and
+overweight_Level_II more frequent for male
+
+The reason for we just select gender to show the correlation between
+obesity and selected variance is that other variance data is not equally
+distributed, so we cannot get the answer
+
+```{r}
+ggplot(data, aes(x = NObeyesdad, fill = MTRANS)) +  
+  geom_bar(position = "dodge") +  
+  labs(title = "Obesity vs Transportation",
+       x = "Obesity",
+       y = "Frequency",
+       fill = "Transportation") +  
+  theme_minimal()+
+  theme(axis.text.x = element_text(size = 10, angle = 45, hjust = 1))
+```
+
+for example, most volunteer in data take auto-mobile or
+public-transportation, but our graph will show most of these two kinds
+of people get obesity
+
+**use model.matrix() transfer factors to one-hot matrix**
+
+```{r}
+encoded_columns <- model.matrix(~ CALC +CAEC+MTRANS  - 1, data)
+```
+
+**combine one-hot matrix with numeric matrix**
+
+```{r}
+data <- cbind(data, encoded_columns)
+data <- subset(data, select = -c(CALC, CAEC, MTRANS))
+data$Gender <- ifelse(data$Gender == "Male", 1, 0)
+data$family_history_with_overweight<-ifelse(data$family_history_with_overweight=='yes',1,0)
+data$FAVC<-ifelse(data$FAVC=='yes',1,0)
+data$SMOKE<-ifelse(data$SMOKE=='yes',1,0)
+data$SCC<-ifelse(data$SCC=='yes',1,0)
+```
+
+**use min_max to standardize our data**
+
+```{r}
+min_max_scale <- function(x) {
+  (x - min(x)) / (max(x) - min(x))
+}
+normalized_data <- as.data.frame(sapply(data[, -which(names(data) == "NObeyesdad")], min_max_scale))
+normalized_data$NObeyesdad<-data$NObeyesdad
+```
+
+**split the data to train and test**
+
+```{r}
+test_data <- normalized_data[test_indices, ]
+train_data <- normalized_data[-test_indices, ]
+```
+
+## Model Application
+
+### Logistic regression model
+
+```{r warning=FALSE, message=FALSE}
+library(randomForest)
+library(glmnet)
+library(nnet)
+library(caret)
+rf_model <- randomForest(NObeyesdad~., data= train_data, importance=TRUE, ntree=500)
+importance <- importance(rf_model)
+featureImportance <- data.frame(Feature=rownames(importance), 
+                                Importance=importance[, 'MeanDecreaseGini'])
+#Sort the importance of features
+sortedFeatureImportance <- featureImportance[order(-featureImportance$Importance), ]
+print(sortedFeatureImportance)
+varImpPlot(rf_model)
+all_features <- sortedFeatureImportance$Feature
+all_features
+
+
+accuracy_vector_logistic <- numeric(length(all_features))
+```
+
+```{r results='hide'}
+for(i in seq_along(all_features)){
+  features_subset <- paste(all_features[seq_len(i)], collapse = " + ")
+  formula <- as.formula(paste("NObeyesdad ~", features_subset))
+  logitmodel <- train(formula, data = train_data,method = "multinom") 
+  logitpred <- predict(logitmodel, newdata = test_data) 
+  truth <- test_data$NObeyesdad
+  confusion_matrix0 <- table(truth,logitpred)
+  accuracy0 <- (sum(diag(confusion_matrix0)) / sum(confusion_matrix0))
+  accuracy_vector_logistic[i] <- accuracy0
+}
+```
+
+```{r}
+  accuracy_vector_logistic
+  
+  
+max_acurracy_logistic <- max(accuracy_vector_logistic) # 0.971564
+best_features_count_logistic <- which.max(accuracy_vector_logistic) #6
+best_features_logistic <- all_features[seq_len(best_features_count_logistic)]
+best_features_logistic
+
+```
+
+**Model: Multinomial Logistic Regression**
+
+Outcome: NObeyesdad
+
+Predictors: Variables selected from Random Forest importance.
+
+**Variable Selection:**
+
+Fits a Random Forest model to assess the importance of all features in
+the dataset using the Mean Decrease Gini index, which measures each
+feature's contribution to the model's accuracy.Then iteratively builds
+logistic regression models, starting with the most important feature and
+progressively adding one feature at a time. Each model's accuracy is
+calculated and recorded by comparing predictions against actual values
+from test data.best_features_count_logistic suggests to have 6 feather
+variables, they are:"Weight","Age","FCVC","Height","Gender"and"NCP".I'll
+use those to fit the logistic regression model.
+
+**Model Selection and Tuning:**
+
+Fit a multitype logistic regression model with 10
+
+```{r warning=FALSE, message=FALSE}
+library(glmnet)
+library(nnet)
+library(caret)
+
+##Define training control: cross-validation with 10 folds and lambda values.
+control <- trainControl(method = "cv", number = 10)
+lambda_values <- 10^seq(4, -2, length = 100)
+
+
+# Prepare the tuning grid for the logistic regression model with fixed alpha=1
+tuning_grid <- expand.grid(
+  alpha = 1,
+  lambda = lambda_values
+)
+
+
+formula_logistic <- reformulate(best_features_logistic, response = "NObeyesdad")
+# Train the logistic regression model using the 'glmnet' method for multinomial classification
+logistic_model <- train(
+  formula_logistic,               # Formula
+  data = train_data,            # Training data
+  method = "glmnet",            # Use glmnet
+  trControl = control,    # Training control
+  tuneGrid = tuning_grid,       # Tuning grid
+  family = "multinomial"        # Multinomial logistic regression
+)
+
+
+#Predict the NObeyesdad for test data and evaluate model accuracy
+logistic_predictions <- predict(logistic_model, newdata = test_data)
+logistic_con_matrix <- table(logistic_predictions, test_data$NObeyesdad)
+logistic_accuracy<- sum(diag(logistic_con_matrix)/sum(logistic_con_matrix))
+logistic_accuracy
+# 0.8199052
+# Extract the best lambda value from the trained model
+best_lambda1 <- logistic_model$bestTune$lambda
+
+
+
+## Fit multinom logistic model using optimal lambda.
+best_logistic_model <- train(formula, 
+                         data = train_data, 
+                         method = "multinom",
+                         trControl=control,
+                        lambda = best_lambda1,
+                         trace=FALSE)
+# Predict the NObeyesdad for test data with the optimally tuned model and evaluate accuracy
+best_logistic_predicted <- predict(best_logistic_model, test_data)
+best_logistic_con_matrix <- table(best_logistic_predicted, test_data$NObeyesdad)
+best_accuracy_logistic <- sum(diag(best_logistic_con_matrix)/sum(best_logistic_con_matrix))
+best_accuracy_logistic
+```
+
+**Model Selection and Tuning Parameter:**
+
+Logistic regression was regularized using L1 penalty (Lasso) to help in
+feature selection and to prevent overfitting.Fit a multitype logistic
+regression model with 10 folds cross validation, lamda ranges from 10\^4
+to 10\^-2. After training the logistic regression model, extract the
+best lambda from the model, that is 0.01. Then fit a new logistic
+regression model using lambda 0.01. The optimal model have 0.971564
+accuracy on the prediction of test data.
+
+```{r}
+coef(best_logistic_model$finalModel, best_logistic_model$bestTune$lambda)
+```
+
+**Interpretation:**
+
+Weight: Coefficients are positive across all obesity types but vary in
+magnitude, suggesting that weight is a strong predictor of more severe
+obesity categories.
+
+Age: Similar to weight, the effect of age is positive and increases
+across the obesity categories, indicating that older ages are more
+likely associated with higher obesity types.
+
+FCVC (Frequency of consumption of vegetables): Negative coefficients for
+most categories indicate that higher vegetable consumption is associated
+with a lower likelihood of being in a higher obesity category.
+
+Gender: Shows varying influences, with particularly notable positive
+effects for Obesity_Type_II, suggesting differences in obesity risk
+between genders for this category.
+
+Family History: Positive coefficients for Obesity types suggest that a
+family history of overweight is a strong predictor of higher obesity
+levels.
+
+Conclusion: The logistic regression model performs well with an accuracy
+of about 97.15% when predicting obesity categories. However, further
+improvements could be made by exploring interactions between variables,
+considering non-linear effects, and possibly including more predictors
+such as dietary habits or genetic factors. Regular updates and
+validation with new data are recommended to ensure the model's relevance
+and accuracy over time.
+
+### Support Vector Machine
+
+```{r}
+library(e1071)
+accuracy_vector_svm <- numeric(length(all_features))
+for(i in seq_along(all_features)){
+  features_subset <- paste(all_features[seq_len(i)], collapse = " + ")
+  formula <- as.formula(paste("NObeyesdad ~", features_subset))
+  svmmodel <- svm(formula, train_data, kernel = "radial", gamma = 0.1) 
+  svmpred <- predict(svmmodel, newdata = test_data) 
+  truth <- test_data$NObeyesdad
+  confusion_matrix1 <- table(truth,svmpred)
+  accuracy1 <- (sum(diag(confusion_matrix1)) / sum(confusion_matrix1))
+  accuracy_vector_svm[i] <- accuracy1
+}
+
+accuracy_vector_svm
+
+max_acurracy_svm <- max(accuracy_vector_svm) # 0.9194313
+best_features_count_svm <- which.max(accuracy_vector_svm) # 11
+best_features_svm <- all_features[seq_len(best_features_count_svm)]
+best_features_svm
+```
+
+**Model: support vecter machine model**
+
+Outcome: NObeyesdad
+
+Predictors: Variables selected from Random Forest importance.
+
+**Variable Selection:**
+
+Similar to the way of dealing with logistic regression model, I use the
+Random Forest as well for svm model variable selection. First ranked the
+feather variable based on their importance, then fit model for each
+variables. Each feather's accuracy is calculated and recorded by
+comparing predictions against actual values from test
+data.best_features_count_logistic suggests to have 11 feather variables,
+they are: "Weight" "Age" "FCVC" "Height" "Gender" "NCP" "TUE" "CH2O"
+"FAF" "family_history_with_overweight" and "CALCSometimes". I'll use
+those to fit the logistic regression model.
+
+**Tuning Parameter Selection:**
+
+Lambda Selection: Lambda, the regularization strength, was tuned using a
+range from 10\^4 to 10\^-2. Optimal lambda minimizes cross-validation
+error, balancing model complexity and bias-variance tradeoff.
+
+Cross-Validation Setup: 10-fold cross-validation was employed to ensure
+the model’s generalizability. This involves dividing the data into 10
+parts, training the model on 9 parts, and validating it on the 1
+remaining part, iteratively.
+
+```{r}
+train_data$NObeyesdad <- as.factor(train_data$NObeyesdad)
+
+formula_svm <- reformulate(best_features_svm, response = "NObeyesdad")
+# Train a basic SVM model using a radial basis function (RBF) kernel
+svm_model <- svm(formula_svm, train_data, kernel = "radial", gamma = 0.1)
+
+# Predict the NObeyesdad for the test data and calculate accuracy
+svm_prediction <- predict(svm_model, test_data)
+svm_conf <- table(svm_prediction, test_data$NObeyesdad)
+svm_accuracy <- sum(diag(svm_conf)/sum(svm_conf))
+svm_accuracy
+```
+
+**Tuning Parameter Selection:**
+
+A hyperparameter tuning was performed to optimize the 'cost' and 'gamma'
+parameters using the tune function. This function tested combinations of
+cost and gamma values:
+
+```{r warning=FALSE, message=FALSE}
+tune_result <- tune(svm, formula_svm, data = train_data, 
+                    kernel = "radial", 
+                    ranges = list(cost = 10^(-1:2), gamma = 10^(-2:1)))
+summary(tune_result)
+
+# Extract the best performing SVM model from tuning
+best_svm_model <- tune_result$best.model
+best_cost <- tune_result$best.parameters$cost
+best_gamma <-tune_result$best.parameters$gamma
+best_cost
+best_gamma
+```
+
+**Model Selection Steps:**
+
+Kernel Choice: The Radial Basis Function (RBF) kernel was chosen to
+capture complex, non-linear relationships between features and the
+response variable. This kernel transforms data into a higher-dimensional
+space to enable linear separation.
+
+**Tuning Parameter Selection:**
+
+A hyperparameter tuning was performed to optimize the 'cost' and 'gamma'
+parameters using the tune function. The best values found were cost =
+100 and gamma = 0.01.
+
+```{r}
+# Predict with the optimally tuned model and calculate its accuracy
+best_svm_predicion <- predict(best_svm_model, test_data)
+
+best_svm_conf <- table(best_svm_predicion, test_data$NObeyesdad)
+best_svm_accuracy <- sum(diag(best_svm_conf)/sum(best_svm_conf))
+best_svm_accuracy
+# 0.9620853
+```
+
+The best SVM model with the tuned parameters achieved a notable accuracy
+of 96.21% on the test data, demonstrating substantial improvement over
+the initial models. The final model coefficients and settings were
+extracted and used to predict the obesity category in the test dataset,
+leading to high classification accuracy.
+
+### Naive Bayes
+
+**1. Model Specification**
+
+Outcome is *NObeyesdad*,which represents obesity levels. The predictors
+are dynamically selected based on feature importance as determined by a
+Random Forest model and iteratively used in Naive Bayes models.
+
+**2. Variable Selection and Model Selection**
+
+Variable Selection: Used Random Forests to estimate feature
+importance,and then sort the feature by their importance in descending
+order and selecting them based on their *MeanDecreaseGini score*.
+
+```{r echo=TRUE, results='hide'}
+#Feature Selection
+
+#Split the data into features and target variables
+features <- normalized_data[, -ncol(normalized_data)]
+target <- normalized_data$NObeyesdad
+
+#Use random forests to estimate the importance of features
+library(randomForest)
+set.seed(123) 
+rf_model <- randomForest(NObeyesdad~., data= train_data, importance=TRUE, ntree=500)
+importance <- importance(rf_model)
+featureImportance <- data.frame(Feature=rownames(importance), 
+Importance=importance[, 'MeanDecreaseGini'])
+#Sort the importance of features
+sortedFeatureImportance <- featureImportance[order(-featureImportance$Importance), ]
+print(sortedFeatureImportance)
+
+all_features <- sortedFeatureImportance$Feature
+
+```
+
+Model Selection : I trained Naive Bayes models iteratively with
+increasing subsets of features, selecting the subset that yielded the
+highest accuracy.
+
+```{r}
+library(e1071)
+accuracy_vector_nb <- numeric(length(all_features))
+
+for(i in seq_along(all_features)){
+  features_subset <- paste(all_features[seq_len(i)], collapse = " + ")
+  formula <- as.formula(paste("NObeyesdad ~", features_subset))
+  nbmodel <- naiveBayes(formula, data = train_data) #Apply and Train naive Bayes models
+  nbpred <- predict(nbmodel, newdata = test_data) 
+  truth <- test_data$NObeyesdad
+  confusion_matrix2 <- table(truth,nbpred)
+  accuracy2 <- (sum(diag(confusion_matrix2)) / sum(confusion_matrix2))
+  accuracy_vector_nb[i] <- accuracy2
+}
+print(accuracy_vector_nb)
+```
+
+The subset of features yielding the highest accuracy:
+
+```{r}
+#Model Selection
+#Find the optimal number of variables
+max_acurracy_nb <- max(accuracy_vector_nb)# 0.6382306
+best_features_count_nb <- which.max(accuracy_vector_nb)#12
+best_features_nb <- all_features[seq_len(best_features_count_nb)]
+print( best_features_nb)
+```
+
+Fit the Naive Bayes model with the best subset of features
+
+```{r include=FALSE}
+best.formula_nb <- as.formula(paste("NObeyesdad ~", paste(best_features_nb, collapse = " + ")))
+best.nbmodel <- naiveBayes(best.formula_nb, data = train_data,laplace = 1)
+```
+
+Results with Gaussian Naive Bayes
+
+```{r}
+#Predicting on test data
+nbpred2 <- predict(best.nbmodel, newdata = test_data)
+truth <- test_data$NObeyesdad
+
+# Confusion Matrix
+confusion_matrix2 <- table(truth,nbpred2)
+
+#Compute the accuracy
+accuracy2 <- round(sum(diag(confusion_matrix2)) / sum(confusion_matrix2)*100, 2) 
+print(paste("The accuracy of the Gaussian Naive Bayes model is:", accuracy2, "%"))
+
+```
+
+The Gaussian Naive Bayes model achieved a prediction accuracy of 63.82%,
+which indicates that there's significant room for improvement,
+especially for data that doesn't follow a Gaussian distribution.
+
+**3. Tuning Parameter**
+
+In most case, Gaussian Naive Bayes was used without parameter tuning
+because it makes a assumption about the normal distribution of features
+and directly estimates parameters ,mean and variance from data.
+Therefore, it lacks hyperparameters that could be tuned, such as you
+might find in logistic regression or decision trees.
+
+To address the limitations of Gaussian Naive Bayes, (especially with
+non-normal data), we incorporated Kernel Density Estimation, or KDE to
+better handle different data types.
+
+Use the same method as Gaussian Naive Bayes model to increasing the
+feature subsets to find the best subset that achieve the highest
+accuracy.
+
+```{r}
+library(klaR)
+accuracy_vector_kde <- numeric(length(all_features))
+for(i in seq_along(all_features)){
+  features_subset <- paste(all_features[seq_len(i)], collapse = " + ")
+  formula <- as.formula(paste("NObeyesdad ~", features_subset))
+  model_kde <- NaiveBayes(formula, data = train_data, usekernel = TRUE)   #Apply and Train naive Bayes models
+  nbpred3 <- predict(model_kde, newdata = test_data)
+  truth <- test_data$NObeyesdad
+  confusion_matrix3<- table(truth,nbpred3$class)
+  accuracy3 <- (sum(diag(confusion_matrix3)) / sum(confusion_matrix3))
+  accuracy_vector_kde[i] <- accuracy3
+}
+print(accuracy_vector_kde)
+```
+
+The best subset is
+
+```{r}
+max_acurracy_kde <- max(accuracy_vector_kde) #0.728278
+print(max_acurracy_kde)
+best_features_count_kde <- which.max(accuracy_vector_kde) #10
+print(best_features_count_kde)
+best_features_kde <- all_features[seq_len(best_features_count_kde)]
+print(best_features_kde)
+```
+
+```{r}
+# Retrain the model using the optimal feature variables
+best.formula.kde <- as.formula(paste("NObeyesdad ~", paste(best_features_kde, collapse = " + ")))
+model_kde <- NaiveBayes(best.formula.kde, data = train_data, usekernel = TRUE) #Apply and Train naive Bayes models
+nbpred3 <- predict(model_kde, newdata = test_data)
+truth <- test_data$NObeyesdad
+confusion_matrix3<- table(truth,nbpred3$class)
+```
+
+The accuracy of KDE Naive Bayes model
+
+```{r}
+#Compute the error rate
+accuracy3 <- round(sum(diag(confusion_matrix3)) / sum(confusion_matrix3)*100, 2) 
+print(paste("The accuracy of the KDE Naive Bayes model is:", accuracy3, "%"))
+```
+
+**4. Model Fitting Results**
+
+Gaussian Naive Bayes achieving 63.82% accuracy and KDE Naive Bayes
+achieving 72.83%.
+
+**5. Conclusion**
+
+KDE Naive Bayes performs better than Gaussian Naive Bayes for our
+dataset. Despite this, the accuracy of the Naive Bayes model is still
+very low compared with other models. This model might not the best
+choice for addressing our question.
+
+### K-Nearest Neighbor(KNN)
+
+**1. Model Specification**
+
+Outcome is *NObeyesdad*,which represents obesity levels. The predictors
+are The predictors are selected based on feature importance using Random
+Tree and then choose features above the importance median.
+
+**2. Variable Selection**
+
+The selected variable are
+
+```{r}
+averageImportance <- mean(sortedFeatureImportance$Importance)
+important_features2 <- sortedFeatureImportance$Feature[sortedFeatureImportance$Importance > averageImportance]
+print(important_features2)
+```
+
+**3. Model Selection and Tuning Parameter**
+
+Perform 15-fold cross-validation to find the best k from 1 to 20, guided
+by misclassification counts. The best model is selected with the number
+of neighbors k to be determined through cross-validation.
+
+```{r}
+#To perform KNN method, remove the target variable from the training set and the test set.
+#Keep only the selected features
+new_train_data <- train_data[, important_features2]
+new_test_data <-  test_data[,important_features2]
+```
+
+```{r}
+library(class)
+nfold <- 15
+nsample <- ceiling(nrow(train_data) / nfold)
+FpFns <- rep(0, 20) # To store false positives and negatives
+kvec <- 1:20 # Vector of k values to try
+
+# Randomly shuffle the data
+set.seed(2024) # Ensure reproducibility
+orderandom <- sample(1:nrow(train_data), nrow(train_data))
+new.cl <- train_data$NObeyesdad[orderandom]
+
+intfold <- nrow(train_data) %/% nsample
+remainder <- nrow(train_data) %% nsample
+
+  
+  for (j in kvec) {
+      confusmat <- matrix(0, nlevels(new.cl), nlevels(new.cl))
+    for (i in 1:intfold) {
+      test <- orderandom[(i-1) * nsample + (1:nsample)]
+      train.set.cv <- new_train_data[-test,]
+      test.set.cv <- new_train_data[test,]
+      pred.cv <- knn(train = train.set.cv, 
+                    test = test.set.cv, 
+                    cl = new.cl[-test], 
+                    k = kvec[j])
+      truth <- new.cl[test]
+      confusmatij <- table(truth, pred.cv)
+      confusmat <- confusmat + confusmatij
+}
+  
+    if (remainder != 0) {
+      test <- orderandom[intfold * nsample + (1:remainder)]
+      train.set.cv <- new_train_data[-test,]
+      test.set.cv <- new_train_data[test,]
+      pred.cv <- knn(train = train.set.cv, 
+                    test = test.set.cv, 
+                    cl = new.cl[-test], 
+                    k = kvec[j])
+      truth <- new.cl[test]
+      confusmatij <- table(truth, pred.cv)
+      confusmat <- confusmat + confusmatij
+  }
+      
+      FpFns[j] <- sum(confusmat) - sum(diag(confusmat))
+}
+
+```
+
+Plotted misclassification counts to identify the best k value.
+
+```{r}
+plot(kvec, FpFns, xlab = "Value of K", ylab = "Total False Positives and False Negatives", type = "b")
+# Lable the best k on the plot
+min_index <- which.min(FpFns)
+best_k <- kvec[min_index]#15
+points(best_k, FpFns[min_index], col="red", pch=19)
+text(best_k, FpFns[min_index], labels=paste("Best k=", best_k), pos=3)
+```
+
+**4. Model Fitting Results**
+
+Fitted KNN model using the selected features and optimal k.
+
+```{r}
+#Fit the KNN Model with best k
+library(class)
+# Apply the KNN model
+knn_model <- knn(train = new_train_data, test = new_test_data, cl = train_data$NObeyesdad, k = best_k)
+```
+
+Predicted test set and calculated the model accuracy of the model.
+
+```{r}
+truth <- test_data$NObeyesdad
+conf.matrix <- table(truth, knn_model)
+accuracy4 <- round(sum(diag(conf.matrix)) / sum(conf.matrix)*100, 2) 
+print(paste("The accuracy of the KNN model is:", accuracy4, "%"))
+```
+
+**5. Conclusion**
+
+The KNN model is fitted with the best k value of 15 and gives the
+accuracy of 65.72%. Despite this, the accuracy of the KNN model is still
+very low compared with other models. This model might not the best
+choice for addressing our question.
+
+### Classification Tree
+
+**Introduction**
+
+A classification tree model is a type of decision tree used to classify
+data by recursively dividing it into smaller subsets, forming a
+tree-like structure of decisions. The goal is to categorize data into
+different classes through a series of binary splits based on specific
+feature thresholds, thereby addressing classification tasks.
+
+**Package**
+
+```{r}
+library(rpart)
+library(rpart.plot)
+```
+
+**Model**
+
+```{r}
+rpart.tree.full <- rpart(NObeyesdad ~ ., data=train_data, control=rpart.control(minsplit = 2, minbucket = 1, cp=0))
+#build model by bestcp
+bestcp <- rpart.tree.full$cptable[which.min(rpart.tree.full$cptable[,"xerror"]),"CP"]
+tree.pruned <- prune(rpart.tree.full, cp = bestcp)
+```
+
+**Analysis**
+
+```{r}
+prune.predictions <- predict(tree.pruned, test_data, type="class")
+treetable<-table(test_data$NObeyesdad, prune.predictions)
+tree.errate<-(sum(treetable)-sum(diag(treetable)))/sum(treetable)
+```
+
+**error ratio**
+
+```{r}
+tree.errate
+```
+
+**Tree picture**
+
+```{r}
+prp(tree.pruned,type=2,extra=1)
+```
+
+**Tree CP with corresponed error as split number increase,error
+decreases**
+
+```{r}
+printcp(rpart.tree.full)
+```
+
+**Tree size and error ratio we select 50 as tree size, because after
+50,error decreases slowly**
+
+```{r}
+plotcp(rpart.tree.full)
+```
+
+### Bagging Tree
+
+**Introduction**
+
+A bagging (Bootstrap Aggregating) tree model is a technique where
+multiple tree models are trained on different subsets of the training
+data, and their results are aggregated to improve overall performance
+and stability. The goal is to reduce model variance and minimize
+overfitting, thereby enhancing the model's generalization capability to
+unseen data.
+
+**Model**
+
+```{r}
+library(ipred)
+train_data$NObeyesdad <- factor(train_data$NObeyesdad)
+bagtree<-bagging(NObeyesdad ~., data=train_data,coob=TRUE)
+prune.bagtree<-prune(bagtree)
+```
+
+**Bagging tree error**
+
+```{r}
+bag.predictions<-predict(bagtree, test_data)
+bagtable<-table(test_data$NObeyesdad, bag.predictions)
+bag.errate<-(sum(bagtable)-sum(diag(bagtable)))/sum(bagtable)
+bag.errate
+```
+
+**Try bag numbers from 10,20,...,300**
+
+```{r}
+oob_errors <- numeric()
+bootstrap_values <- seq(10, 300, by = 10)
+
+for (n in bootstrap_values) {
+  bagging_model <- bagging(NObeyesdad ~ ., data = train_data, nbagg = n)
+  bagging_predict <- predict(bagging_model, newdata = test_data)
+  confusion_matrix_bagging <- table(bagging_predict, test_data$NObeyesdad)
+  error_rate_bagging <- 1 - sum(diag(confusion_matrix_bagging)) / sum(confusion_matrix_bagging)
+  oob_errors <- c(oob_errors, error_rate_bagging)
+}
+
+plot(bootstrap_values, oob_errors, type = "l", xlab = "Number of Bootstraps", ylab = "Out-of-Bag Error")
+```
+
+the best number if 70,because it has least error,after that the OOB
+error will increase
+
+**Bulding bagging model with best parameter**
+
+```{r}
+bagging_model <- bagging(NObeyesdad ~ ., data = train_data, nbagg = 70)
+bagging_predict <- predict(bagging_model, newdata = test_data)
+bagtable<-table(test_data$NObeyesdad, bag.predictions)
+bag.errate<-(sum(bagtable)-sum(diag(bagtable)))/sum(bagtable)
+bag.errate
+```
+
+**package**
+
+```{r}
+library("adabag")
+```
+
+### Boosting Tree
+
+**Introduction**
+
+Boosting tree model is a technique where multiple weak tree-based models
+are trained sequentially, with each model focusing on correcting the
+errors made by the previous ones. The aim is to improve the model's
+accuracy by iteratively refining the predictions and reducing bias,
+making it especially useful for complex, non-linear problems.
+
+```{r}
+mfinal <- seq(10,40,by=5)
+maxdepth <- seq(4,10,by=2)
+Errmatrix <- matrix(0,length(mfinal),length(maxdepth))
+for (i in 1:length(mfinal))
+  for (j in 1:length(maxdepth))
+  {
+    Iono.adaboost <- boosting(NObeyesdad ~.,data=train_data,mfinal=mfinal[i], coeflearn="Zhu",
+                              control=rpart.control(maxdepth=maxdepth[j]))
+    Iono.adaboost.pred <- predict.boosting(Iono.adaboost,newdata=test_data)
+    Errmatrix[i,j] <- Iono.adaboost.pred$error
+  }
+```
+
+**Errmatrix**
+
+[,1] [,2] [,3] [,4]
+
+[1,] 0.15165877 0.06161137 0.04739336 0.05529226
+
+[2,] 0.09320695 0.05213270 0.07109005 0.04107425
+
+[3,] 0.06161137 0.03949447 0.04423381 0.04739336
+
+[4,] 0.07109005 0.03317536 0.03633491 0.04107425
+
+[5,] 0.05371248 0.03949447 0.03791469 0.04897314
+
+[6,] 0.06477093 0.04423381 0.03159558 0.04739336
+
+[7,] 0.04897314 0.03159558 0.04107425 0.03159558
+
+**histogram about error**
+
+```{r}
+hist(Errmatrix)
+```
+
+### Ramdom Forest with three models
+
+**Introduction**
+
+The random forest tree model is an ensemble learning technique where
+multiple decision trees are built on random subsets of the data and
+features, with their outputs aggregated to make predictions. This
+approach aims to improve model robustness, accuracy, and resistance to
+overfitting by introducing randomness and diversity among the individual
+trees.
+
+```{r}
+library(randomForest)
+num.var <- 11
+```
+
+**Choose m=sqrt(p) feature variables**
+
+```{r}
+rf.mod.sqrt <- randomForest(NObeyesdad ~ ., data = train_data,
+                            mtry = floor(sqrt(num.var - 1)), 
+                            ntree = 100,
+                            proximity = TRUE,
+                            importance = TRUE)
+```
+
+**Choose m=p/2 feature variables**
+
+```{r}
+rf.mod.half <- randomForest(NObeyesdad ~ ., data = train_data,
+                            mtry = floor((num.var - 1)/2), 
+                            ntree = 100,
+                            proximity = TRUE,
+                            importance = TRUE)
+```
+
+**Choose m=p feature variables**
+
+```{r}
+bagging.mod<-randomForest(NObeyesdad ~ ., data = train_data,
+                          mtry = num.var - 1, 
+                          ntree = 100,
+                          proximity = TRUE,
+                          importance = TRUE)
+```
+
+**Three method with their error**
+
+```{r}
+sqrt_res<-rf.mod.sqrt$err.rate[,1]
+half_res<-rf.mod.half$err.rate[,1]
+bag_res<-bagging.mod$err.rate[,1]
+
+plot(bag_res, type = "l", lwd = 3, lty=1, col = "blue",
+     main = "Random forest: OOB estimate of error rate",
+     xlab = "Number of Trees", ylab = "OOB error rate")
+lines(sqrt_res,lwd=3, lty=1, col="red")
+lines(half_res,lwd=3, lty=1, col="green")
+legend("topright",c("m=sqrt(p)","m=p/2","m=p(bagging)"),col=c("blue","red","green"), lty=c(1,2,3))
+```
+
+**forest tree error**
+
+```{r}
+rf.pred.sqrt <- predict(rf.mod.sqrt,subset(test_data,select=-NObeyesdad), type="class")
+rf.pred.results <- table(rf.pred.sqrt, test_data$NObeyesdad)
+rf.err <- 1 - sum(diag(rf.pred.results)) / sum(rf.pred.results)
+rf.err
+```
+
+**Top five features**
+
+The top five importance variables are Weight,Height,Age,FCVC,Gender.
+
+```{r}
+varImpPlot(rf.mod.sqrt ,main = "Variable importance")
+```
+
+The best mtry value is 16. we should let tree to select 16 variables
+doing decision
+
+```{r}
+tuneRF(subset(train_data, select = -NObeyesdad), train_data$NObeyesdad, ntreeTry = 100)
+title("Random forest: Tuning the hyperparameter m")
+```
+
+**Our Best model- Bosting Tree**
+
+```{r}
+best_model<-boosting(NObeyesdad~.,data=train_data,mfinal=mfinal[7], coeflearn="Zhu",control=rpart.control(maxdepth=maxdepth[2]))
+best_prediction<-predict.boosting(best_model,newdata=test_data)
+best_prediction$error
+```
+
+error:0.02843602
+
+### Summary
+
+Here is the ranking of the best prediction models we use on the data set
+:\
+1. Boosting Tree with an accuracy of 97.15%
+
+2\. Bagging Tree with an accuracy of 96.52%
+
+3\. Logistic Regression with an accuracy of 95.26%
+
+4\. Classification Tree with an accuracy of 94. 94%
+
+5\. Random forest with an accuracy of 91.46%
+
+6\. SVM with an accuracy of 93.36%
+
+7\. KDE Naive Bayes with an accuracy of 72.83%
+
+8\. KNN with an accuracy of 65.72%
+
+9\. Gaussian Naive Bayes with an accuracy of 63.82%
+
+Based on the accuracy of these classification model, we concluded that
+**Boosting** is the most appropriate method to address our question 1.
+
+For question 2,
+
+We have identified five key variables that are strongly correlated with
+obesity levels in populations from Mexico, Peru, and Colombia by the
+random forest importance plot. These variables include *Weight, Age,
+Height, FCVC (Frequency of Consumption of Vegetables), and Gender*.
+
+**Weight**: Weight stands out as the most influential variable,
+highlighting its direct relationship with obesity.
+
+**Age**: Age is also a significant predictor,with older age groups
+typically exhibiting higher levels of obesity, possibly due to decreased
+metabolic rates and physical activity.
+
+**Height**: Although less directly related, height was found to interact
+with other factors affecting body mass index and obesity.
+
+**FCVC**: This dietary habit is crucial in understanding obesity. Higher
+frequency in vegetable consumption generally correlates with lower
+obesity levels, suggesting dietary patterns as a significant factor.
+
+**Gender**: Differences in obesity rates between genders were also
+evident.
