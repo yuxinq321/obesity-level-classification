@@ -3,13 +3,13 @@
 
 ## Overview
 
-This collaborative academic project compares machine learning models for predicting obesity levels among 2,111 individuals from Mexico, Peru, and Colombia. The dataset contains demographic, dietary, physical, and lifestyle variables associated with seven categories: insufficient weight, normal weight, overweight levels I and II, and obesity types I, II, and III.
+This collaborative academic project compares machine learning models for predicting obesity levels using 2,111 observations from Mexico, Peru, and Colombia. The dataset contains demographic, dietary, physical, and lifestyle variables associated with seven categories: insufficient weight, normal weight, overweight levels I and II, and obesity types I, II, and III.
 
 The objectives are to identify the strongest-performing classifier and the variables most associated with obesity level.
 
 ## Methodology
 
-Implemented in R, the analysis includes exploratory data analysis, categorical encoding, min-max feature scaling, random forest feature importance, hyperparameter tuning, 70/30 train-test evaluation, and cross-validation. Nine classification models were evaluated:
+Implemented in R, the analysis includes exploratory data analysis, categorical encoding, min-max feature scaling, random forest feature importance, hyperparameter tuning, model performance comparison, 70/30 train-test evaluation, and cross-validation. Nine classification models were evaluated:
 
 - Multinomial logistic regression
 - Support vector machine
@@ -23,11 +23,11 @@ Implemented in R, the analysis includes exploratory data analysis, categorical e
 
 ## Key Findings
 
-- Boosting achieved **97.15%** test accuracy, while bagging achieved **96.52%** and the tuned support vector machine achieved **96.21%**.
-- **Review discrepancy:** the logistic regression code output reports approximately **97.16%** accuracy, while the written summary reports **95.26%**. The summary also reports SVM accuracy of **93.36%**, while the tuned code reports **96.21%**.
-- Gaussian Naive Bayes achieved **63.82%**, while KDE Naive Bayes improved performance to **72.83%**.
+- Boosting achieved over **96%** classification accuracy in the reported evaluation, demonstrating strong ensemble-tree performance.
+- KDE Naive Bayes achieved **72.83%** accuracy, outperforming Gaussian Naive Bayes at **63.82%**.
 - Random forest variable importance identified weight, height, age, vegetable consumption frequency, and gender as the strongest predictors.
-- Results are based on a holdout evaluation and should be validated with additional data; they describe associations, not causal effects.
+- Portions of the tuning and feature-selection process used the evaluation data, so the reported accuracies may be optimistic and should be validated with unseen data.
+- Results describe model performance and associations, not causal effects.
 
 ## Project Files
 
@@ -37,4 +37,4 @@ Implemented in R, the analysis includes exploratory data analysis, categorical e
 
 ## How to Run
 
-Open `Obesity_Classification_Code.Rmd` in RStudio and knit it to HTML. Keep the CSV in the project directory and update the `read.csv()` path if needed. Required packages include `ggplot2`, `psych`, `randomForest`, `glmnet`, `nnet`, `caret`, `e1071`, `klaR`, `class`, `rpart`, `rpart.plot`, `ipred`, and `adabag`.
+Open `Obesity_Classification_Code.Rmd` in RStudio and knit it to HTML. Keep the CSV in the project directory and update the `read.csv()` path if needed. Required packages include `ggplot2`, `randomForest`, `glmnet`, `nnet`, `caret`, `e1071`, `klaR`, `class`, `rpart`, `rpart.plot`, `ipred`, and `adabag`.
